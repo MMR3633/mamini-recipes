@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Мамины рецепты</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Yeseva+One&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-font-smoothing:antialiased;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{--bg:#FCF7EC;--ink:#3a2e26;--muted:#9c8e80;--muted2:#8c7d6e;--faint:#b3a594;--red:#C8392B;--green:#5E7A52;--gold:#9a7b3e}
+html,body{height:100%}
+body{font-family:'Manrope',sans-serif;background:linear-gradient(172deg,#FCF7EC 0%,#F6EDDB 60%,#F1E6D0 100%);color:var(--ink);overflow:hidden}
+#wrap{position:fixed;inset:0;display:flex;flex-direction:column}
+.sb{height:env(safe-area-inset-top,0)}
+#screen{flex:1;position:relative;overflow:hidden}
+.scrollarea{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding-bottom:96px}
+.scrollarea::-webkit-scrollbar,.rail::-webkit-scrollbar{display:none}
+.rail{display:flex;overflow-x:auto;scrollbar-width:none}
+.pressable{transition:transform .12s ease;cursor:pointer}
+.pressable:active{transform:scale(.96)}
+.h1{font-family:'Yeseva One',serif;color:var(--ink)}
+.card{background:#fff;border-radius:22px;box-shadow:0 14px 30px -20px rgba(120,60,40,.55)}
+.chip{padding:7px 12px;border-radius:11px;font-weight:700;font-size:12px}
+.btnRed{background:linear-gradient(135deg,#E0503C,#C8392B 60%,#A8281B);background-size:200% 100%;animation:shimmer 4s linear infinite alternate;color:#fff;font-weight:800;border:none}
+@keyframes rise{from{opacity:.001;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes pop{0%{transform:scale(.92)}100%{transform:scale(1)}}
+@keyframes shimmer{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+@keyframes floatblob{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(20px,-26px) scale(1.08)}}
+@keyframes toastin{0%{opacity:0;transform:translate(-50%,20px)}100%{opacity:1;transform:translateX(-50%)}}
+@keyframes pingHeart{0%{transform:scale(.4);opacity:0}40%{transform:scale(1.25);opacity:1}100%{transform:scale(1);opacity:1}}
+@keyframes ringgrow{from{stroke-dashoffset:var(--c)}to{stroke-dashoffset:var(--o)}}
+.anim-rise{animation:rise .5s cubic-bezier(.2,.7,.2,1) both}
+.d1{animation-delay:.05s}.d2{animation-delay:.1s}.d3{animation-delay:.15s}.d4{animation-delay:.2s}.d5{animation-delay:.25s}.d6{animation-delay:.3s}
+/* bottom nav */
+#nav{position:absolute;left:14px;right:14px;bottom:14px;height:66px;background:rgba(255,255,255,.92);backdrop-filter:blur(14px);border-radius:24px;box-shadow:0 18px 40px -18px rgba(120,60,40,.6);display:flex;align-items:center;justify-content:space-around;z-index:50}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;font-weight:700;color:#bcae9e;cursor:pointer;transition:color .2s}
+.tab.on{color:var(--red)}
+.tab svg{width:23px;height:23px}
+input[type=range]{accent-color:var(--red)}
+.imgwrap{position:relative;overflow:hidden;background:linear-gradient(135deg,#F0DEBE,#E7CFA6)}
+.imgwrap img{width:100%;height:100%;object-fit:cover;display:block}
+.imgemoji{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:46px;background:linear-gradient(135deg,#F4E3C4,#E9CFA0)}
+#toast{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);background:#3a2e26;color:#fff;font-weight:700;font-size:14px;padding:12px 20px;border-radius:14px;z-index:90;animation:toastin .25s both;box-shadow:0 14px 30px -12px rgba(0,0,0,.5);max-width:88%;text-align:center}
+.fab-blob{position:absolute;border-radius:50%;filter:blur(20px);pointer-events:none}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div class="sb"></div>
+  <div id="screen"></div>
+</div>
+
+<script>
+/* ============================ ДАННЫЕ (мок для демо) ============================ */
+const IMG = {}; // unsplash optional; fallback to emoji tile
+function tile(emoji, url){ // returns html for a photo tile
+  const u = url ? `<img src="${url}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">` : '';
+  return `<div class="imgwrap" style="width:100%;height:100%">${u}<div class="imgemoji" style="${url?'display:none':''}">${emoji}</div></div>`;
+}
+// категории для группировки списка покупок
+const CAT = {ov:'Овощи и зелень', mp:'Мясо и рыба', ml:'Молочное', bk:'Бакалея', dr:'Другое'};
+const CATICON = {[CAT.ov]:'🥦',[CAT.mp]:'🍗',[CAT.ml]:'🧀',[CAT.bk]:'🌾',[CAT.dr]:'🧂'};
+
+// рецепты. ing: {n, qty(на 2 порции), u, cat}. steps. КБЖУ на порцию.
+const R = [
+ {id:1, name:'Борщ с говядиной', emoji:'🍲', cat:'Супы', time:90, kcal:320, p:18, f:14, c:28, video:true, source:'channel', excl:false, likes:412, tags:['Сытно','Обед'],
+  ing:[{n:'Говядина',qty:400,u:'г',cat:CAT.mp},{n:'Свёкла',qty:2,u:'шт',cat:CAT.ov},{n:'Капуста',qty:300,u:'г',cat:CAT.ov},{n:'Картофель',qty:3,u:'шт',cat:CAT.ov},{n:'Морковь',qty:1,u:'шт',cat:CAT.ov},{n:'Лук',qty:1,u:'шт',cat:CAT.ov},{n:'Томатная паста',qty:2,u:'ст.л',cat:CAT.bk}],
+  steps:['Сварить бульон из говядины 60 минут.','Натереть свёклу и морковь, потушить с томатной пастой.','Добавить в бульон картофель и капусту, варить 15 минут.','Заправить зажаркой, дать настояться 10 минут.']},
+ {id:2, name:'Куриные котлеты с пюре', emoji:'🍗', cat:'Горячее', time:40, kcal:430, p:32, f:18, c:36, video:true, source:'channel', excl:false, likes:587, tags:['Семейное','Ужин'],
+  ing:[{n:'Куриное филе',qty:500,u:'г',cat:CAT.mp},{n:'Картофель',qty:6,u:'шт',cat:CAT.ov},{n:'Молоко',qty:100,u:'мл',cat:CAT.ml},{n:'Лук',qty:1,u:'шт',cat:CAT.ov},{n:'Яйцо',qty:1,u:'шт',cat:CAT.ml},{n:'Масло сливочное',qty:30,u:'г',cat:CAT.ml}],
+  steps:['Прокрутить филе с луком, добавить яйцо, посолить.','Сформировать котлеты, обжарить по 4 минуты с каждой стороны.','Отварить картофель, размять с молоком и маслом.','Подавать вместе горячими.']},
+ {id:3, name:'Сырники на завтрак', emoji:'🥞', cat:'Завтраки', time:25, kcal:280, p:22, f:9, c:26, video:false, source:'channel', excl:false, likes:734, tags:['Завтрак','Быстро'],
+  ing:[{n:'Творог',qty:400,u:'г',cat:CAT.ml},{n:'Яйцо',qty:1,u:'шт',cat:CAT.ml},{n:'Мука',qty:3,u:'ст.л',cat:CAT.bk},{n:'Сахар',qty:2,u:'ст.л',cat:CAT.bk},{n:'Изюм',qty:50,u:'г',cat:CAT.bk}],
+  steps:['Смешать творог, яйцо, сахар и муку.','Сформировать сырники, обвалять в муке.','Жарить на среднем огне до румяной корочки.','Подавать со сметаной или сгущёнкой.']},
+ {id:4, name:'Овощное рагу', emoji:'🥘', cat:'Горячее', time:45, kcal:190, p:6, f:7, c:24, video:false, source:'collection', excl:false, likes:208, tags:['Постное','ПП'],
+  ing:[{n:'Кабачок',qty:1,u:'шт',cat:CAT.ov},{n:'Баклажан',qty:1,u:'шт',cat:CAT.ov},{n:'Перец болгарский',qty:2,u:'шт',cat:CAT.ov},{n:'Картофель',qty:3,u:'шт',cat:CAT.ov},{n:'Лук',qty:1,u:'шт',cat:CAT.ov},{n:'Морковь',qty:1,u:'шт',cat:CAT.ov}],
+  steps:['Нарезать овощи кубиком.','Обжарить лук и морковь, добавить остальные овощи.','Тушить под крышкой 30 минут.','Посыпать зеленью перед подачей.']},
+ {id:5, name:'Блины тонкие', emoji:'🥮', cat:'Завтраки', time:30, kcal:210, p:7, f:8, c:30, video:true, source:'channel', excl:false, likes:901, tags:['Завтрак','Семейное'],
+  ing:[{n:'Молоко',qty:500,u:'мл',cat:CAT.ml},{n:'Мука',qty:200,u:'г',cat:CAT.bk},{n:'Яйцо',qty:2,u:'шт',cat:CAT.ml},{n:'Сахар',qty:2,u:'ст.л',cat:CAT.bk},{n:'Масло растительное',qty:2,u:'ст.л',cat:CAT.bk}],
+  steps:['Взбить яйца с сахаром, влить молоко.','Постепенно ввести муку, размешать без комков.','Жарить на горячей сковороде по 1 минуте.','Подавать со сметаной, мёдом или вареньем.']},
+ {id:6, name:'Запеканка творожная', emoji:'🍰', cat:'Выпечка', time:55, kcal:240, p:18, f:8, c:24, video:false, source:'channel', excl:true, likes:356, tags:['ПП','Десерт'],
+  ing:[{n:'Творог',qty:500,u:'г',cat:CAT.ml},{n:'Манка',qty:3,u:'ст.л',cat:CAT.bk},{n:'Яйцо',qty:2,u:'шт',cat:CAT.ml},{n:'Сахар',qty:3,u:'ст.л',cat:CAT.bk},{n:'Изюм',qty:60,u:'г',cat:CAT.bk}],
+  steps:['Смешать творог, манку, яйца и сахар.','Добавить изюм, оставить на 15 минут.','Выложить в форму, выпекать 40 минут при 180 градусах.','Остудить и нарезать.']},
+ {id:7, name:'Плов с курицей', emoji:'🍚', cat:'Горячее', time:60, kcal:480, p:24, f:16, c:54, video:true, source:'channel', excl:false, likes:642, tags:['Сытно','Ужин'],
+  ing:[{n:'Куриное филе',qty:500,u:'г',cat:CAT.mp},{n:'Рис',qty:300,u:'г',cat:CAT.bk},{n:'Морковь',qty:2,u:'шт',cat:CAT.ov},{n:'Лук',qty:2,u:'шт',cat:CAT.ov},{n:'Чеснок',qty:1,u:'головка',cat:CAT.ov},{n:'Масло растительное',qty:60,u:'мл',cat:CAT.bk}],
+  steps:['Обжарить курицу до золотистого цвета.','Добавить лук и морковь соломкой.','Всыпать рис, залить водой, добавить чеснок.','Тушить под крышкой 30 минут до готовности риса.']},
+ {id:8, name:'Салат Оливье', emoji:'🥗', cat:'Салаты', time:35, kcal:300, p:9, f:20, c:18, video:false, source:'collection', excl:false, likes:489, tags:['Праздник','Салат'],
+  ing:[{n:'Картофель',qty:4,u:'шт',cat:CAT.ov},{n:'Морковь',qty:2,u:'шт',cat:CAT.ov},{n:'Яйцо',qty:4,u:'шт',cat:CAT.ml},{n:'Колбаса варёная',qty:300,u:'г',cat:CAT.mp},{n:'Горошек',qty:1,u:'банка',cat:CAT.bk},{n:'Майонез',qty:150,u:'г',cat:CAT.bk}],
+  steps:['Отварить картофель, морковь и яйца, остудить.','Нарезать всё мелким кубиком.','Добавить горошек, заправить майонезом.','Посолить по вкусу, охладить.']},
+ {id:9, name:'Гречка с грибами', emoji:'🍄', cat:'Горячее', time:35, kcal:260, p:11, f:9, c:38, video:false, source:'collection', excl:false, likes:177, tags:['Постное','ПП'],
+  ing:[{n:'Гречка',qty:300,u:'г',cat:CAT.bk},{n:'Шампиньоны',qty:300,u:'г',cat:CAT.ov},{n:'Лук',qty:1,u:'шт',cat:CAT.ov},{n:'Масло растительное',qty:2,u:'ст.л',cat:CAT.bk}],
+  steps:['Отварить гречку до готовности.','Обжарить грибы с луком до золотистого цвета.','Смешать гречку с грибами.','Подавать горячей с зеленью.']},
+ {id:10, name:'Шарлотка с яблоками', emoji:'🥧', cat:'Выпечка', time:50, kcal:230, p:5, f:6, c:40, video:true, source:'channel', excl:false, likes:823, tags:['Десерт','Выпечка'],
+  ing:[{n:'Яблоки',qty:4,u:'шт',cat:CAT.ov},{n:'Мука',qty:200,u:'г',cat:CAT.bk},{n:'Сахар',qty:200,u:'г',cat:CAT.bk},{n:'Яйцо',qty:4,u:'шт',cat:CAT.ml}],
+  steps:['Взбить яйца с сахаром до пышности.','Аккуратно ввести муку.','Выложить нарезанные яблоки в форму, залить тестом.','Выпекать 35 минут при 180 градусах.']},
+ {id:11, name:'Суп-пюре из тыквы', emoji:'🎃', cat:'Супы', time:40, kcal:160, p:4, f:6, c:22, video:false, source:'collection', excl:false, likes:241, tags:['ПП','Постное'],
+  ing:[{n:'Тыква',qty:600,u:'г',cat:CAT.ov},{n:'Картофель',qty:2,u:'шт',cat:CAT.ov},{n:'Лук',qty:1,u:'шт',cat:CAT.ov},{n:'Сливки',qty:100,u:'мл',cat:CAT.ml}],
+  steps:['Нарезать тыкву и картофель, отварить до мягкости.','Добавить обжаренный лук.','Пробить блендером, влить сливки.','Прогреть и подавать с гренками.']},
+ {id:12, name:'Рыба запечённая', emoji:'🐟', cat:'Горячее', time:45, kcal:280, p:30, f:14, c:6, video:true, source:'channel', excl:true, likes:398, tags:['ПП','Ужин'],
+  ing:[{n:'Филе рыбы',qty:500,u:'г',cat:CAT.mp},{n:'Лимон',qty:1,u:'шт',cat:CAT.ov},{n:'Лук',qty:1,u:'шт',cat:CAT.ov},{n:'Масло растительное',qty:2,u:'ст.л',cat:CAT.bk}],
+  steps:['Замариновать рыбу с лимоном и специями 15 минут.','Выложить на противень с луком.','Запекать 25 минут при 200 градусах.','Подавать с овощами или рисом.']},
+];
+const RBYID = Object.fromEntries(R.map(r=>[r.id,r]));
+
+/* ============================ СОСТОЯНИЕ ============================ */
+let S = {
+  screen:'onboarding', obStep:0,
+  ob:{allergies:new Set(), dislikes:new Set(), family:2, goal:1800},
+  premium:false,
+  likes:new Set([3,5,10]),
+  fav:new Set([2]),
+  portions:2, curRecipe:null, prevScreen:'home',
+  fridge:['Курица','Картофель','Морковь','Лук','Яйцо','Творог','Молоко'],
+  expiring:['Творог','Молоко'],
+  menu:null, cart:null,
+  cooked:[{id:3,when:'Сегодня'},{id:2,when:'Вчера'}],
+  search:'', filter:'Все', cookStep:0,
+};
+const ALLERGY = ['Орехи','Молочное','Глютен','Морепродукты','Яйца','Мёд'];
+const DISLIKE = ['Грибы','Лук','Рыба','Острое','Печень','Баклажаны'];
+const FILTERS = ['Все','Быстро','ПП','Супы','Горячее','Завтраки','Выпечка','Салаты'];
+
+/* ============================ УТИЛИТЫ ============================ */
+const screenEl = ()=>document.getElementById('screen');
+function tg(){ try{return window.Telegram&&Telegram.WebApp}catch(e){return null} }
+function haptic(t){ try{tg().HapticFeedback.impactOccurred(t||'light')}catch(e){} }
+function toast(msg){
+  const old=document.getElementById('toast'); if(old) old.remove();
+  const t=document.createElement('div'); t.id='toast'; t.textContent=msg;
+  screenEl().appendChild(t); setTimeout(()=>t.remove(),1900);
+}
+function kcalEaten(){ return S.cooked.reduce((a,c)=>a+(RBYID[c.id]?RBYID[c.id].kcal:0),0); }
+function scaledAmount(i){ const q=i.qty*S.portions/2; const r=Math.round(q*10)/10; return `${r} ${i.u}`; }
+function allowed(r){ // not blocked by allergy/dislike (very rough demo match)
+  const block=[...S.ob.dislikes];
+  return !r.ing.some(i=> block.some(b=> i.n.toLowerCase().includes(b.toLowerCase()) ));
+}
+
+/* ============================ РЕНДЕР ============================ */
+function render(){
+  const s=S.screen;
+  let html='';
+  if(s==='onboarding') html=vOnboarding();
+  else html=`<div class="scrollarea" id="scroll">${vScreen()}</div>${vNav()}`;
+  screenEl().innerHTML=html;
+  // re-trigger ring animation etc handled inline
+  try{ tg().BackButton[ (s==='recipe'||s==='cook'||s==='paywall') ? 'show':'hide' ](); }catch(e){}
+}
+function vScreen(){
+  switch(S.screen){
+    case 'home': return vHome();
+    case 'catalog': return vCatalog();
+    case 'recipe': return vRecipe();
+    case 'menu': return vMenu();
+    case 'list': return vList();
+    case 'fridge': return vFridge();
+    case 'book': return vBook();
+    case 'profile': return vProfile();
+    case 'paywall': return vPaywall();
+    case 'cook': return vCook();
+    default: return vHome();
+  }
+}
+
+/* ---------- ONBOARDING ---------- */
+function vOnboarding(){
+  const dots=[0,1,2,3,4].map(i=>`<div style="flex:1;height:5px;border-radius:3px;background:${i<=S.obStep?'#C8392B':'#e6d8c0'};transition:background .3s"></div>`).join('');
+  let body='';
+  if(S.obStep===0){
+    body=`<div style="text-align:center;padding-top:30px" class="anim-rise">
+      <div style="width:118px;height:118px;margin:0 auto;border-radius:32px;background:linear-gradient(145deg,#fff,#FBEFDC);box-shadow:0 22px 44px -18px rgba(200,57,43,.5);display:flex;align-items:center;justify-content:center;animation:pop .6s both;font-size:60px">🍲</div>
+      <div class="h1" style="font-size:34px;line-height:1.08;margin-top:28px">Мамины<br>рецепты</div>
+      <div style="font-size:16px;color:var(--muted2);margin-top:14px;line-height:1.5;max-width:300px;margin:14px auto 0">Личный помощник «что готовить» на тёплых рецептах мамы. Подберём блюда, меню на неделю и список покупок.</div>
+      <div style="display:flex;flex-direction:column;gap:11px;margin-top:30px;text-align:left">
+        ${[['🍲','Рецепт дня и подбор под настроение'],['🛒','Меню недели в список покупок в один тап'],['🔥','Калории и КБЖУ по каждому блюду']].map(x=>`<div class="card" style="display:flex;gap:13px;align-items:center;padding:14px 16px;border-radius:18px"><span style="font-size:22px">${x[0]}</span><span style="font-size:14px;color:#5a4d40;font-weight:600">${x[1]}</span></div>`).join('')}
+      </div></div>`;
+  } else if(S.obStep===1||S.obStep===2){
+    const isA=S.obStep===1; const list=isA?ALLERGY:DISLIKE; const set=isA?S.ob.allergies:S.ob.dislikes;
+    body=`<div style="padding-top:14px" class="anim-rise">
+      <div class="h1" style="font-size:27px;line-height:1.12">${isA?'Есть аллергии или<br>непереносимость?':'Что не любите?'}</div>
+      <div style="font-size:15px;color:var(--muted2);margin-top:10px">${isA?'Уберём такие продукты из подборок':'Будем реже это предлагать'}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:11px;margin-top:24px">
+      ${list.map(c=>{const on=set.has(c);return `<div class="pressable" onclick="obToggle(${isA?1:2},'${c}')" style="padding:13px 18px;border-radius:16px;font-weight:700;font-size:15px;background:${on?'#C8392B':'#fff'};color:${on?'#fff':'#5a4d40'};border:2px solid ${on?'#C8392B':'#efe4d2'};transition:all .2s">${c}</div>`}).join('')}
+      </div></div>`;
+  } else if(S.obStep===3){
+    body=`<div style="padding-top:14px" class="anim-rise">
+      <div class="h1" style="font-size:27px;line-height:1.12">Сколько человек<br>в семье?</div>
+      <div style="font-size:15px;color:var(--muted2);margin-top:10px">Под это посчитаем порции и покупки</div>
+      <div style="display:flex;align-items:center;justify-content:center;gap:30px;margin-top:50px">
+        <div class="pressable" onclick="famDelta(-1)" style="width:62px;height:62px;border-radius:50%;background:#fff;box-shadow:0 12px 26px -14px rgba(120,60,40,.6);display:flex;align-items:center;justify-content:center;font-size:32px;color:#C8392B">−</div>
+        <div style="text-align:center;min-width:120px"><div class="h1" style="font-size:78px;line-height:1">${S.ob.family}</div><div style="font-size:14px;color:var(--muted);font-weight:700">человека</div></div>
+        <div class="pressable" onclick="famDelta(1)" style="width:62px;height:62px;border-radius:50%;background:linear-gradient(135deg,#E0503C,#C8392B);box-shadow:0 12px 26px -12px rgba(200,57,43,.8);display:flex;align-items:center;justify-content:center;font-size:30px;color:#fff">+</div>
+      </div></div>`;
+  } else {
+    body=`<div style="padding-top:14px" class="anim-rise">
+      <div class="h1" style="font-size:27px;line-height:1.12">Цель по калориям<br>на день?</div>
+      <div style="font-size:15px;color:var(--muted2);margin-top:10px">Поможем держать рацион, можно изменить позже</div>
+      <div style="text-align:center;margin-top:42px"><span class="h1" style="font-size:64px;color:#C8392B">${S.ob.goal}</span><span style="font-size:20px;color:var(--muted);font-weight:700"> ккал</span></div>
+      <input type="range" min="1200" max="3000" step="50" value="${S.ob.goal}" oninput="S.ob.goal=+this.value;this.previousElementSibling.querySelector('span').textContent=this.value" style="width:100%;margin-top:24px;height:6px">
+      <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--faint);font-weight:700;margin-top:8px"><span>1200</span><span>3000</span></div>
+      <div style="display:flex;gap:10px;margin-top:26px">
+      ${[['Похудение',1500],['Поддержка',1800],['Набор',2400]].map(x=>`<div class="pressable card" onclick="S.ob.goal=${x[1]};render()" style="flex:1;text-align:center;border-radius:16px;padding:14px 6px"><div style="font-weight:800">${x[0]}</div><div style="font-size:12px;color:var(--muted);margin-top:2px">${x[1]}</div></div>`).join('')}
+      </div></div>`;
+  }
+  return `<div style="position:absolute;inset:0;display:flex;flex-direction:column;background:linear-gradient(172deg,#FCF7EC,#F4E9D4);overflow:hidden">
+    <div style="position:absolute;width:360px;height:360px;left:-120px;top:-100px;background:radial-gradient(circle,rgba(200,57,43,.18),transparent 65%);filter:blur(20px);animation:floatblob 14s ease-in-out infinite"></div>
+    <div style="display:flex;gap:7px;padding:24px 28px 0;position:relative">${dots}</div>
+    <div class="scrollarea" key="${S.obStep}" style="position:absolute;top:64px;bottom:120px;left:0;right:0;padding:14px 28px 0">${body}</div>
+    <div style="position:absolute;bottom:0;left:0;right:0;padding:18px 28px 30px;background:linear-gradient(0deg,#F4E9D4 70%,transparent)">
+      <div style="display:flex;gap:12px;align-items:center">
+        ${S.obStep>0?`<div class="pressable card" onclick="obPrev()" style="width:56px;height:56px;flex:0 0 56px;border-radius:18px;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C8392B" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></div>`:''}
+        <div class="pressable btnRed" onclick="obNext()" style="flex:1;height:56px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:17px;box-shadow:0 16px 34px -14px rgba(200,57,43,.8)">${S.obStep===4?'Готово, поехали':'Далее'}</div>
+      </div>
+      <div onclick="obFinish()" style="text-align:center;margin-top:14px;font-size:13px;color:#a89a8a;font-weight:600;cursor:pointer">Пропустить настройку</div>
+    </div></div>`;
+}
+
+/* ---------- HOME ---------- */
+function vHome(){
+  const eaten=kcalEaten(); const goal=S.ob.goal; const left=Math.max(0,goal-eaten);
+  const pct=Math.min(1,eaten/goal); const C=2*Math.PI*24; const off=C*(1-pct);
+  const day=R[1]; // рецепт дня
+  const fridgeR=R.filter(r=>['Курица','Картофель','Творог','Морковь'].some(p=>r.ing.some(i=>i.n.includes(p)))).slice(0,5);
+  return `<div style="padding:8px 22px 0">
+    <div class="anim-rise" style="font-size:15px;color:var(--muted);font-weight:600">Доброе утро 👋</div>
+    <div class="anim-rise d1 h1" style="font-size:27px;line-height:1.12;margin-top:3px">Что готовим сегодня?</div>
+
+    <div class="anim-rise d2 card" onclick="go('profile')" style="margin-top:18px;display:flex;align-items:center;gap:16px;padding:16px 18px">
+      <div style="position:relative;width:58px;height:58px;flex:0 0 58px">
+        <svg width="58" height="58" viewBox="0 0 58 58" style="transform:rotate(-90deg)"><circle cx="29" cy="29" r="24" fill="none" stroke="#F0E6D4" stroke-width="6"/><circle cx="29" cy="29" r="24" fill="none" stroke="#C8392B" stroke-width="6" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${off}" style="transition:stroke-dashoffset .8s ease"/></svg>
+        <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center"><span style="font-weight:800;font-size:15px;line-height:1">${eaten}</span><span style="font-size:9px;color:var(--faint);font-weight:700">/${goal}</span></div>
+      </div>
+      <div style="flex:1"><div style="font-weight:800;font-size:15px">Сегодня съедено</div><div style="font-size:13px;color:var(--muted);margin-top:2px">Осталось ${left} ккал</div></div>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C8b6a6" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+    </div>
+
+    <div class="anim-rise d3 card" onclick="openRecipe(${day.id})" style="margin-top:16px;border-radius:26px;overflow:hidden;padding:0">
+      <div style="position:relative;height:194px">${tile(day.emoji)}
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.2),transparent 45%,rgba(0,0,0,.3))"></div>
+        <div style="position:absolute;top:14px;left:14px" class="btnRed chip" >✦ РЕЦЕПТ ДНЯ</div>
+      </div>
+      <div style="padding:16px 18px 18px">
+        <div class="h1" style="font-size:23px;line-height:1.08">${day.name}</div>
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+          <span class="chip" style="background:#F4ECDB;color:#9a7b3e">⏱ ${day.time} мин</span>
+          <span class="chip" style="background:#EDF1E7;color:#5E7A52">🔥 ${day.kcal} ккал</span>
+          <span class="chip" style="background:#FBE9E6;color:#C8392B">из ваших продуктов</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="anim-rise d4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:18px">
+      ${[['menu','Меню','#FBE9E6','#C8392B','📅'],['list','Список','#EDF1E7','#5E7A52','🛒'],['fridge','Холод.','#F4ECDB','#9a7b3e','🧊'],['book','Книга','#FBE9E6','#C8392B','📖']].map(x=>`<div class="pressable card" onclick="go('${x[0]}')" style="border-radius:20px;padding:15px 4px;text-align:center"><div style="width:38px;height:38px;margin:0 auto;border-radius:12px;background:${x[2]};display:flex;align-items:center;justify-content:center;font-size:19px">${x[4]}</div><div style="font-size:11px;font-weight:700;margin-top:7px;color:#5a4d40">${x[1]}</div></div>`).join('')}
+    </div>
+
+    <div class="anim-rise d5" style="display:flex;align-items:baseline;justify-content:space-between;margin-top:26px"><div class="h1" style="font-size:20px">Из ваших продуктов</div><span onclick="go('catalog')" style="color:#C8392B;font-weight:700;font-size:13px;cursor:pointer">Все</span></div>
+    <div class="rail anim-rise d5" style="gap:13px;margin:14px -22px 0;padding:0 22px 8px">
+      ${fridgeR.map(r=>`<div class="pressable" onclick="openRecipe(${r.id})" style="flex:0 0 156px"><div style="height:112px;border-radius:18px;overflow:hidden;box-shadow:0 12px 26px -18px rgba(120,60,40,.6)">${tile(r.emoji)}</div><div style="font-weight:700;font-size:14px;margin-top:9px;line-height:1.15">${r.name}</div><div style="font-size:12px;color:var(--muted);margin-top:3px">${r.time} мин · ${r.kcal} ккал</div></div>`).join('')}<div style="flex:0 0 8px"></div>
+    </div>
+
+    <div class="anim-rise d6 pressable" onclick="go('paywall')" style="margin-top:24px;border-radius:24px;padding:22px;background:linear-gradient(135deg,#5E7A52,#46603c);box-shadow:0 20px 40px -22px rgba(70,96,60,.9);position:relative;overflow:hidden">
+      <div style="position:absolute;right:-30px;top:-30px;width:140px;height:140px;border-radius:50%;background:rgba(255,255,255,.08)"></div>
+      <div style="font-size:11px;font-weight:800;letter-spacing:1.5px;color:#CfE0C2">ТОЛЬКО В БОТЕ</div>
+      <div class="h1" style="font-size:21px;color:#fff;margin-top:8px;line-height:1.15;max-width:240px">Эксклюзивные рецепты мамы</div>
+      <div style="font-size:13px;color:rgba(255,255,255,.82);margin-top:6px">Которых нет в канале</div>
+      <div style="display:inline-block;margin-top:14px;background:#fff;color:#46603c;font-weight:800;font-size:13px;padding:9px 16px;border-radius:12px">Попробовать Premium →</div>
+    </div>
+    <div style="height:10px"></div>
+  </div>`;
+}
+
+/* ---------- CATALOG ---------- */
+function vCatalog(){
+  let list=R.filter(allowed);
+  if(S.filter!=='Все'){ list=list.filter(r=> r.cat===S.filter || r.tags.includes(S.filter) || (S.filter==='Быстро'&&r.time<=30)); }
+  if(S.search) list=list.filter(r=> r.name.toLowerCase().includes(S.search.toLowerCase()) || r.ing.some(i=>i.n.toLowerCase().includes(S.search.toLowerCase())));
+  return `<div style="padding:8px 22px 0">
+    <div class="anim-rise h1" style="font-size:27px">Каталог</div>
+    <div class="anim-rise d1 card" style="margin-top:14px;display:flex;align-items:center;gap:10px;border-radius:16px;padding:13px 16px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#b3a594" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4" stroke-linecap="round"/></svg>
+      <input value="${S.search}" oninput="S.search=this.value;rerenderCatalog()" placeholder="Поиск рецепта или продукта" style="border:none;outline:none;background:transparent;font-family:Manrope;font-size:15px;color:#3a2e26;width:100%">
+    </div>
+    <div class="rail anim-rise d2" style="gap:9px;margin:16px -22px 0;padding:0 22px 4px">
+      ${FILTERS.map(f=>`<div class="pressable" onclick="S.filter='${f}';render()" style="flex:0 0 auto;padding:10px 16px;border-radius:13px;font-weight:700;font-size:13px;white-space:nowrap;background:${S.filter===f?'#C8392B':'#fff'};color:${S.filter===f?'#fff':'#5a4d40'};box-shadow:0 6px 14px -10px rgba(120,60,40,.5)">${f}</div>`).join('')}<div style="flex:0 0 6px"></div>
+    </div>
+    <div id="catlist" style="margin-top:18px;display:flex;flex-direction:column;gap:14px">${catItems(list)}</div>
+    <div style="height:10px"></div>
+  </div>`;
+}
+function catItems(list){
+  if(!list.length) return `<div style="text-align:center;padding:50px 20px;color:var(--faint)"><div style="font-size:40px">🍽️</div><div style="font-weight:700;margin-top:10px;color:var(--muted)">Ничего не нашлось</div></div>`;
+  return list.map(r=>`<div class="pressable anim-rise card" onclick="openRecipe(${r.id})" style="display:flex;gap:14px;border-radius:20px;padding:11px">
+    <div style="width:96px;height:96px;flex:0 0 96px;border-radius:15px;overflow:hidden;position:relative">${tile(r.emoji)}${r.video?`<div style="position:absolute;bottom:6px;left:6px;width:24px;height:24px;border-radius:50%;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center"><svg width="11" height="11" viewBox="0 0 24 24" fill="#fff"><path d="M6 4l14 8-14 8z"/></svg></div>`:''}</div>
+    <div style="flex:1;min-width:0;padding:4px 0">
+      <div style="font-weight:800;font-size:16px;line-height:1.15">${r.name}${r.excl?' <span style="font-size:11px;color:#5E7A52">★</span>':''}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px">${r.cat} · ❤ ${r.likes}</div>
+      <div style="display:flex;gap:7px;margin-top:10px;flex-wrap:wrap"><span class="chip" style="background:#F4ECDB;color:#9a7b3e;font-size:11px">${r.time} мин</span><span class="chip" style="background:#EDF1E7;color:#5E7A52;font-size:11px">${r.kcal} ккал</span></div>
+    </div></div>`).join('');
+}
+function rerenderCatalog(){ // keep input focus
+  let list=R.filter(allowed);
+  if(S.filter!=='Все') list=list.filter(r=> r.cat===S.filter || r.tags.includes(S.filter) || (S.filter==='Быстро'&&r.time<=30));
+  if(S.search) list=list.filter(r=> r.name.toLowerCase().includes(S.search.toLowerCase()) || r.ing.some(i=>i.n.toLowerCase().includes(S.search.toLowerCase())));
+  const el=document.getElementById('catlist'); if(el) el.innerHTML=catItems(list);
+}
+
+/* ---------- RECIPE ---------- */
+function vRecipe(){
+  const r=RBYID[S.curRecipe];
+  const fav=S.fav.has(r.id); const liked=S.likes.has(r.id);
+  return `<div>
+    <div class="anim-rise" style="position:relative;height:268px;border-radius:0 0 30px 30px;overflow:hidden">${tile(r.emoji)}
+      <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.4),transparent 35%,transparent 55%,rgba(0,0,0,.45))"></div>
+      <div class="pressable" onclick="goBack()" style="position:absolute;top:18px;left:18px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center;z-index:5"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3a2e26" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></div>
+      <div class="pressable" onclick="toggleFav(${r.id})" style="position:absolute;top:18px;right:18px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center;z-index:5;font-size:19px">${fav?'❤️':'🤍'}</div>
+      ${r.video?`<div class="pressable" onclick="go('cook')" style="position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center;box-shadow:0 10px 30px -8px rgba(0,0,0,.5)"><svg width="26" height="26" viewBox="0 0 24 24" fill="#C8392B"><path d="M7 4l13 8-13 8z"/></svg></div>`:''}
+      <div style="position:absolute;left:20px;right:20px;bottom:18px"><div class="h1" style="font-size:27px;color:#fff;line-height:1.08;text-shadow:0 2px 12px rgba(0,0,0,.4)">${r.name}</div></div>
+    </div>
+    <div style="padding:18px 22px 0">
+      <div class="anim-rise d1" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <span class="chip" style="background:#F4ECDB;color:#9a7b3e;font-size:13px;padding:8px 13px">⏱ ${r.time} мин</span>
+        ${r.tags.map(t=>`<span class="chip" style="background:#EDF1E7;color:#5E7A52;font-size:13px;padding:8px 13px">${t}</span>`).join('')}
+        <div class="pressable" onclick="toggleLike(${r.id})" style="margin-left:auto;display:flex;align-items:center;gap:5px;font-weight:800;color:${liked?'#C8392B':'#b3a594'}"><span style="font-size:18px">${liked?'❤️':'🤍'}</span>${r.likes+(liked?1:0)}</div>
+      </div>
+      <div class="anim-rise d2" style="margin-top:18px;display:flex;gap:9px">
+        ${[[r.kcal,'ккал','#C8392B,#A8281B','#fff'],[r.p+'г','белки','','#3a2e26'],[r.f+'г','жиры','','#3a2e26'],[r.c+'г','углев.','','#3a2e26']].map((x,i)=>`<div style="flex:1;border-radius:18px;padding:14px 6px;text-align:center;${i===0?`background:linear-gradient(135deg,${x[2]});color:#fff`:'background:#fff;box-shadow:0 8px 20px -16px rgba(120,60,40,.5)'}"><div class="h1" style="font-size:22px;line-height:1;${i===0?'color:#fff':''}">${x[0]}</div><div style="font-size:10px;${i===0?'opacity:.85;color:#fff':'color:var(--muted)'};font-weight:700;margin-top:3px">${x[1]}</div></div>`).join('')}
+      </div>
+      <div style="text-align:center;font-size:12px;color:var(--faint);margin-top:7px">на 1 порцию · оценка по таблицам</div>
+
+      <div class="anim-rise d3" style="display:flex;align-items:center;justify-content:space-between;margin-top:24px">
+        <div class="h1" style="font-size:20px">Ингредиенты</div>
+        <div class="card" style="display:flex;align-items:center;gap:12px;border-radius:14px;padding:6px 10px">
+          <div class="pressable" onclick="portDelta(-1)" style="width:26px;height:26px;border-radius:8px;background:#FBE9E6;display:flex;align-items:center;justify-content:center;color:#C8392B;font-size:18px">−</div>
+          <span style="font-weight:800;min-width:54px;text-align:center;font-size:13px">${S.portions} порц.</span>
+          <div class="pressable" onclick="portDelta(1)" style="width:26px;height:26px;border-radius:8px;background:#FBE9E6;display:flex;align-items:center;justify-content:center;color:#C8392B;font-size:16px">+</div>
+        </div>
+      </div>
+      <div class="anim-rise d4 card" style="margin-top:14px;border-radius:20px;padding:6px 18px">
+        ${r.ing.map((i,k)=>`<div style="display:flex;align-items:center;justify-content:space-between;padding:13px 0;${k<r.ing.length-1?'border-bottom:1px solid #f3ebdb':''}"><span style="font-size:15px;color:#5a4d40;font-weight:600">${i.n}</span><span style="font-size:14px;color:var(--muted);font-weight:700">${scaledAmount(i)}</span></div>`).join('')}
+      </div>
+
+      <div class="anim-rise d4 h1" style="font-size:20px;margin-top:24px">${r.video&&r.steps.length===0?'Готовьте по видео':'Приготовление'}</div>
+      <div class="anim-rise d5" style="margin-top:14px;display:flex;flex-direction:column;gap:12px">
+        ${r.steps.map((s,k)=>`<div class="card" style="display:flex;gap:13px;border-radius:18px;padding:15px 16px"><div style="flex:0 0 28px;width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#E0503C,#C8392B);color:#fff;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center">${k+1}</div><div style="font-size:14px;color:#5a4d40;line-height:1.5;padding-top:3px">${s}</div></div>`).join('')}
+      </div>
+
+      <div style="display:flex;gap:10px;margin-top:22px">
+        <div class="pressable card" onclick="addToMenu(${r.id})" style="flex:1;border-radius:16px;padding:15px;text-align:center;font-weight:800;color:#C8392B">+ В меню</div>
+        <div class="pressable card" onclick="addToList(${r.id})" style="flex:1;border-radius:16px;padding:15px;text-align:center;font-weight:800;color:#5E7A52">+ В список</div>
+      </div>
+      <div class="pressable btnRed" onclick="cookedNow(${r.id})" style="margin-top:10px;border-radius:16px;padding:16px;text-align:center;font-size:15px">Я приготовил ✓</div>
+      <div style="height:14px"></div>
+    </div></div>`;
+}
+
+/* ---------- WEEK MENU ---------- */
+function vMenu(){
+  const m=S.menu;
+  return `<div style="padding:8px 22px 0">
+    <div class="anim-rise" style="display:flex;align-items:baseline;justify-content:space-between"><div class="h1" style="font-size:27px">Меню недели</div>${m?`<span style="font-size:13px;color:var(--muted);font-weight:700">~${S.ob.goal} ккал/день</span>`:''}</div>
+    <div class="anim-rise d1 pressable" onclick="autoMenu()" style="margin-top:16px;border-radius:22px;padding:18px 20px;background:linear-gradient(135deg,#E0503C,#C8392B);box-shadow:0 18px 38px -18px rgba(200,57,43,.8);display:flex;align-items:center;gap:14px">
+      <div style="width:46px;height:46px;flex:0 0 46px;border-radius:14px;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:22px">✨</div>
+      <div style="flex:1"><div style="color:#fff;font-weight:800;font-size:16px">${m?'Пересобрать меню':'Собрать меню автоматически'}</div><div style="color:rgba(255,255,255,.82);font-size:13px;margin-top:2px">Под семью из ${S.ob.family} и вашу цель</div></div>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+    </div>
+    ${m? `<div style="margin-top:20px;display:flex;flex-direction:column;gap:16px">${m.map((d,di)=>`
+      <div class="anim-rise d${Math.min(di+1,6)}">
+        <div style="display:flex;align-items:center;gap:9px;margin-bottom:10px"><span class="h1" style="font-size:18px">${d.day}</span><span style="font-size:12px;color:var(--faint);font-weight:700">${d.kcal} ккал</span><div style="flex:1;height:1px;background:#e9dec9"></div></div>
+        <div class="rail" style="gap:11px;margin:0 -22px;padding:0 22px 6px">${d.meals.map(mm=>`<div class="pressable card" onclick="openRecipe(${mm.id})" style="flex:0 0 168px;border-radius:18px;overflow:hidden;padding:0"><div style="position:relative;height:96px">${tile(RBYID[mm.id].emoji)}<div style="position:absolute;top:7px;left:7px;background:rgba(0,0,0,.55);color:#fff;font-size:10px;font-weight:700;padding:3px 8px;border-radius:8px">${mm.slot}</div></div><div style="padding:10px 12px"><div style="font-weight:700;font-size:13px;line-height:1.15">${RBYID[mm.id].name}</div><div style="font-size:11px;color:var(--muted);margin-top:3px">${RBYID[mm.id].kcal} ккал</div></div></div>`).join('')}<div style="flex:0 0 6px"></div></div>
+      </div>`).join('')}</div>
+      <div class="pressable card" onclick="buildCartFromMenu()" style="margin-top:18px;border-radius:18px;padding:16px;display:flex;align-items:center;justify-content:center;gap:10px;color:#C8392B;font-weight:800;font-size:15px">🛒 Список покупок на неделю</div>`
+    : `<div style="text-align:center;padding:46px 20px;color:var(--faint)"><div style="font-size:44px">📅</div><div style="font-weight:700;margin-top:12px;color:var(--muted);line-height:1.5">Меню пока пустое.<br>Нажмите «Собрать автоматически» —<br>бот подберёт блюда под вашу цель.</div></div>`}
+    <div style="height:10px"></div>
+  </div>`;
+}
+
+/* ---------- SHOPPING LIST ---------- */
+function vList(){
+  const c=S.cart;
+  if(!c) return `<div style="padding:8px 22px 0"><div class="anim-rise h1" style="font-size:27px">Список покупок</div><div style="text-align:center;padding:46px 20px;color:var(--faint)"><div style="font-size:44px">🛒</div><div style="font-weight:700;margin-top:12px;color:var(--muted);line-height:1.5">Список пуст.<br>Соберите меню недели или добавьте<br>рецепты, и список появится сам.</div></div><div class="pressable btnRed" onclick="go('menu')" style="margin-top:18px;border-radius:16px;padding:16px;text-align:center">К меню недели</div></div>`;
+  const total=c.items.length, done=c.items.filter(i=>i.done).length; const pct=total?Math.round(done/total*100):0;
+  const groups={}; c.items.forEach(i=>{(groups[i.cat]=groups[i.cat]||[]).push(i)});
+  return `<div style="padding:8px 22px 0">
+    <div class="anim-rise h1" style="font-size:27px">Список покупок</div>
+    <div class="anim-rise d1" style="margin-top:8px;display:flex;align-items:center;gap:10px"><div style="flex:1;height:8px;border-radius:5px;background:#ece1cd;overflow:hidden"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#5E7A52,#7a9a6a);border-radius:5px;transition:width .3s"></div></div><span style="font-size:13px;color:var(--muted);font-weight:700">${done}/${total}</span></div>
+    <div style="margin-top:20px;display:flex;flex-direction:column;gap:18px">
+    ${Object.keys(groups).map((g,gi)=>`<div class="anim-rise d${Math.min(gi+1,6)}">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><span style="font-size:16px">${CATICON[g]||'🧂'}</span><span style="font-weight:800;font-size:15px">${g}</span></div>
+      <div class="card" style="border-radius:20px;padding:4px 16px">
+      ${groups[g].map((it,k)=>`<div class="pressable" onclick="toggleCart('${it.key}')" style="display:flex;align-items:center;gap:13px;padding:14px 0;${k<groups[g].length-1?'border-bottom:1px solid #f3ebdb':''}">
+        <div style="width:24px;height:24px;flex:0 0 24px;border-radius:8px;border:2px solid ${it.done?'#5E7A52':'#dccdb6'};background:${it.done?'#5E7A52':'transparent'};display:flex;align-items:center;justify-content:center">${it.done?'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg>':''}</div>
+        <span style="flex:1;font-size:15px;font-weight:600;color:${it.done?'#bcae9e':'#5a4d40'};text-decoration:${it.done?'line-through':'none'}">${it.n}</span>
+        <span style="font-size:13px;color:var(--muted);font-weight:700">${it.amount}</span></div>`).join('')}
+      </div></div>`).join('')}
+    </div><div style="height:10px"></div></div>`;
+}
+
+/* ---------- FRIDGE ---------- */
+function vFridge(){
+  const matched=R.filter(r=>{ const have=r.ing.filter(i=>S.fridge.some(f=>i.n.includes(f)||f.includes(i.n.split(' ')[0]))).length; return have>=Math.ceil(r.ing.length*0.5); }).sort((a,b)=>b.likes-a.likes).slice(0,5);
+  return `<div style="padding:8px 22px 0">
+    <div class="anim-rise h1" style="font-size:27px">Холодильник</div>
+    <div class="anim-rise d1" style="font-size:14px;color:var(--muted);margin-top:6px">Что у вас есть. Бот подберёт рецепты под это.</div>
+    <div class="anim-rise d1 card" style="margin-top:16px;border-radius:18px;padding:16px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><span style="font-size:11px;font-weight:800;letter-spacing:1px;color:#C8392B">СКОРО ИСПОРТИТСЯ</span></div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">${S.expiring.map(p=>`<span class="chip" style="background:#FBE9E6;color:#C8392B;padding:9px 13px;font-size:13px">⏳ ${p}</span>`).join('')}</div>
+    </div>
+    <div class="anim-rise d2" style="margin-top:18px;font-weight:800;font-size:15px">Мои продукты</div>
+    <div class="anim-rise d2" style="display:flex;flex-wrap:wrap;gap:9px;margin-top:12px">
+      ${S.fridge.map(p=>`<span class="pressable" onclick="rmFridge('${p}')" style="display:inline-flex;align-items:center;gap:6px;background:#fff;border-radius:14px;padding:10px 14px;font-weight:700;font-size:14px;box-shadow:0 8px 18px -16px rgba(120,60,40,.5)">${p} <span style="color:#C8b6a6">✕</span></span>`).join('')}
+      <span class="pressable" onclick="addFridge()" style="display:inline-flex;align-items:center;gap:6px;background:#FBE9E6;color:#C8392B;border-radius:14px;padding:10px 14px;font-weight:800;font-size:14px">+ Добавить</span>
+    </div>
+    <div class="anim-rise d3 h1" style="font-size:20px;margin-top:26px">Можно приготовить</div>
+    <div class="anim-rise d3" style="margin-top:14px;display:flex;flex-direction:column;gap:14px">${catItems(matched)}</div>
+    <div style="height:10px"></div>
+  </div>`;
+}
+
+/* ---------- MY BOOK ---------- */
+function vBook(){
+  return `<div style="padding:8px 22px 0">
+    <div class="anim-rise h1" style="font-size:27px">Моя книга</div>
+    <div class="anim-rise d1" style="display:flex;gap:10px;margin-top:16px">
+      ${[['Приготовлено',S.cooked.length],['В избранном',S.fav.size],['Лайков',S.likes.size]].map(x=>`<div class="card" style="flex:1;border-radius:18px;padding:16px 8px;text-align:center"><div class="h1" style="font-size:26px;color:#C8392B">${x[1]}</div><div style="font-size:11px;color:var(--muted);font-weight:700;margin-top:3px">${x[0]}</div></div>`).join('')}
+    </div>
+    <div class="anim-rise d2" style="margin-top:22px;font-weight:800;font-size:15px">Я готовил недавно</div>
+    <div class="anim-rise d2" style="margin-top:12px;display:flex;flex-direction:column;gap:12px">
+      ${S.cooked.map(c=>{const r=RBYID[c.id];return `<div class="pressable card" onclick="openRecipe(${r.id})" style="display:flex;gap:13px;border-radius:18px;padding:10px;align-items:center"><div style="width:70px;height:70px;flex:0 0 70px;border-radius:14px;overflow:hidden">${tile(r.emoji)}</div><div style="flex:1"><div style="font-weight:800;font-size:15px">${r.name}</div><div style="font-size:12px;color:var(--muted);margin-top:3px">${c.when} · ${r.kcal} ккал</div></div><span style="font-size:20px">📸</span></div>`}).join('')}
+    </div>
+    <div class="anim-rise d3" style="margin-top:22px;font-weight:800;font-size:15px">Избранное</div>
+    <div class="anim-rise d3" style="margin-top:12px;display:flex;flex-direction:column;gap:12px">${catItems(R.filter(r=>S.fav.has(r.id)))}</div>
+    <div style="height:10px"></div>
+  </div>`;
+}
+
+/* ---------- PROFILE ---------- */
+function vProfile(){
+  return `<div style="padding:8px 22px 0">
+    <div class="anim-rise" style="display:flex;align-items:center;gap:14px;margin-top:6px">
+      <div style="width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,#E0503C,#C8392B);display:flex;align-items:center;justify-content:center;font-size:28px">👩‍🍳</div>
+      <div><div class="h1" style="font-size:23px">Вы</div><div style="font-size:13px;color:var(--muted);margin-top:2px">${S.premium?'Premium активен':'Бесплатный план'}</div></div>
+    </div>
+    ${S.premium?'':`<div class="anim-rise d1 pressable" onclick="go('paywall')" style="margin-top:18px;border-radius:20px;padding:18px;background:linear-gradient(135deg,#5E7A52,#46603c);box-shadow:0 18px 38px -20px rgba(70,96,60,.9);display:flex;align-items:center;gap:12px"><span style="font-size:24px">⭐</span><div style="flex:1"><div style="color:#fff;font-weight:800">Подключить Premium</div><div style="color:rgba(255,255,255,.82);font-size:12px;margin-top:2px">Меню, список, холодильник, КБЖУ, эксклюзивы</div></div><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></div>`}
+
+    <div class="anim-rise d2 pressable card" onclick="inviteFamily()" style="margin-top:14px;border-radius:20px;padding:18px;display:flex;align-items:center;gap:12px">
+      <span style="font-size:24px">👨‍👩‍👧</span><div style="flex:1"><div style="font-weight:800">Пригласить семью</div><div style="font-size:12px;color:var(--muted);margin-top:2px">Общие меню, список и холодильник на ${S.ob.family} чел.</div></div>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C8b6a6" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></div>
+
+    <div class="anim-rise d3" style="margin-top:22px;font-weight:800;font-size:15px">Настройки рациона</div>
+    <div class="anim-rise d3 card" style="margin-top:12px;border-radius:20px;padding:6px 18px">
+      ${[['🎯 Цель по калориям',S.ob.goal+' ккал'],['👨‍👩‍👧 Размер семьи',S.ob.family+' чел.'],['🚫 Аллергии',S.ob.allergies.size?[...S.ob.allergies].join(', '):'нет'],['👎 Не люблю',S.ob.dislikes.size?[...S.ob.dislikes].join(', '):'нет']].map((x,k)=>`<div style="display:flex;align-items:center;justify-content:space-between;padding:15px 0;${k<3?'border-bottom:1px solid #f3ebdb':''}"><span style="font-size:14px;color:#5a4d40;font-weight:600">${x[0]}</span><span style="font-size:13px;color:var(--muted);font-weight:700;max-width:150px;text-align:right">${x[1]}</span></div>`).join('')}
+    </div>
+    <div class="pressable" onclick="S.screen='onboarding';S.obStep=0;render()" style="margin-top:14px;text-align:center;color:#C8392B;font-weight:700;font-size:14px">Изменить настройки</div>
+    <div style="height:10px"></div>
+  </div>`;
+}
+
+/* ---------- PAYWALL ---------- */
+function vPaywall(){
+  const plans=[['Месяц','149 ₽','в месяц',false],['Год','990 ₽','82 ₽/мес · выгода 45%',true],['Семья','1490 ₽','год · до 4 человек',false]];
+  return `<div style="min-height:100%;background:linear-gradient(180deg,#2a1c14,#3a2a1e);position:relative;overflow:hidden">
+    <div class="fab-blob" style="width:300px;height:300px;left:-80px;top:-60px;background:radial-gradient(circle,rgba(200,57,43,.4),transparent 65%);animation:floatblob 14s ease-in-out infinite"></div>
+    <div style="position:relative;padding:24px 24px 0">
+      <div class="pressable" onclick="goBack()" style="width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+      <div class="anim-rise" style="text-align:center;margin-top:18px;font-size:46px">⭐</div>
+      <div class="anim-rise d1 h1" style="text-align:center;font-size:30px;color:#fff;margin-top:10px;line-height:1.1">Мамины рецепты<br>Premium</div>
+      <div class="anim-rise d1" style="text-align:center;font-size:14px;color:rgba(255,255,255,.7);margin-top:10px">Весь слой решений и эксклюзивы мамы</div>
+      <div class="anim-rise d2" style="margin-top:22px;display:flex;flex-direction:column;gap:10px">
+        ${['📅 Меню недели в один тап','🛒 Авто-список покупок','🧊 Холодильник и «скоро испортится»','🔥 КБЖУ и цель по калориям','👨‍👩‍👧 Семейный доступ','★ Эксклюзивные рецепты'].map(f=>`<div style="display:flex;align-items:center;gap:11px;color:#fff;font-size:14px;font-weight:600"><span style="color:#7BBF6A">✓</span>${f}</div>`).join('')}
+      </div>
+      <div class="anim-rise d3" style="margin-top:24px;display:flex;flex-direction:column;gap:11px">
+        ${plans.map((p,i)=>`<div class="pressable" onclick="subscribe('${p[0]}')" style="border-radius:18px;padding:16px 18px;display:flex;align-items:center;justify-content:space-between;background:${p[3]?'linear-gradient(135deg,#E0503C,#C8392B)':'rgba(255,255,255,.08)'};border:2px solid ${p[3]?'transparent':'rgba(255,255,255,.12)'};position:relative">${p[3]?'<div style="position:absolute;top:-9px;right:14px;background:#7BBF6A;color:#1a1410;font-size:10px;font-weight:800;padding:3px 9px;border-radius:8px">ВЫГОДНО</div>':''}<div><div style="color:#fff;font-weight:800;font-size:16px">${p[0]}</div><div style="color:rgba(255,255,255,.7);font-size:12px;margin-top:2px">${p[2]}</div></div><div class="h1" style="color:#fff;font-size:22px">${p[1]}</div></div>`).join('')}
+      </div>
+      <div style="text-align:center;font-size:11px;color:rgba(255,255,255,.45);margin-top:16px;padding-bottom:30px">Демо. Оплата заглушка. Отмена в любой момент.</div>
+    </div></div>`;
+}
+
+/* ---------- COOK MODE ---------- */
+function vCook(){
+  const r=RBYID[S.curRecipe]; const steps=r.steps.length?r.steps:['Готовьте по видео из карточки.']; const st=Math.min(S.cookStep,steps.length-1);
+  return `<div style="min-height:100%;background:linear-gradient(180deg,#FCF7EC,#F1E6D0);position:relative">
+    <div style="padding:20px 22px 0;display:flex;align-items:center;gap:12px">
+      <div class="pressable" onclick="goBack()" style="width:38px;height:38px;border-radius:50%;background:#fff;box-shadow:0 8px 18px -12px rgba(120,60,40,.6);display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3a2e26" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+      <div style="flex:1"><div style="font-weight:800;font-size:15px">${r.name}</div><div style="font-size:12px;color:var(--muted)">Шаг ${st+1} из ${steps.length}</div></div>
+    </div>
+    <div style="display:flex;gap:6px;padding:16px 22px 0">${steps.map((s,i)=>`<div style="flex:1;height:5px;border-radius:3px;background:${i<=st?'#C8392B':'#e6d8c0'}"></div>`).join('')}</div>
+    <div style="padding:30px 26px">
+      <div class="h1" style="font-size:96px;color:#C8392B;line-height:1">${st+1}</div>
+      <div key="${st}" class="anim-rise" style="font-size:24px;color:#3a2e26;line-height:1.4;margin-top:14px;font-weight:500">${steps[st]}</div>
+    </div>
+    <div style="position:absolute;left:0;right:0;bottom:0;padding:18px 22px 30px;display:flex;gap:12px;background:linear-gradient(0deg,#F1E6D0 70%,transparent)">
+      ${st>0?`<div class="pressable card" onclick="cookStep(-1)" style="width:60px;height:58px;border-radius:18px;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C8392B" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></div>`:''}
+      <div class="pressable btnRed" onclick="${st<steps.length-1?'cookStep(1)':'cookDone('+r.id+')'}" style="flex:1;height:58px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:17px">${st<steps.length-1?'Дальше':'Готово ✓'}</div>
+    </div></div>`;
+}
+
+/* ---------- BOTTOM NAV ---------- */
+function vNav(){
+  if(['recipe','cook','paywall'].includes(S.screen)) return '';
+  const items=[['home','Главная','M3 11l9-8 9 8M5 9v11h14V9'],['catalog','Каталог','M4 6h16M4 12h16M4 18h16'],['menu','Меню','M3 4h18v18H3zM3 9h18M8 2v4M16 2v4'],['profile','Профиль','M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0']];
+  return `<div id="nav">${items.map(it=>`<div class="tab ${S.screen===it[0]?'on':''}" onclick="go('${it[0]}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${it[2]}"/></svg>${it[1]}</div>`).join('')}</div>`;
+}
+
+/* ============================ ДЕЙСТВИЯ ============================ */
+function go(s){ S.prevScreen=S.screen; if(s!=='catalog'){} S.screen=s; haptic(); render(); document.getElementById('scroll')&&(document.getElementById('scroll').scrollTop=0); }
+function goBack(){ S.screen=S.prevScreen||'home'; render(); }
+function openRecipe(id){ S.prevScreen=S.screen; S.curRecipe=id; S.portions=S.ob.family||2; S.screen='recipe'; haptic(); render(); }
+// onboarding
+function obToggle(which,c){ const set=which===1?S.ob.allergies:S.ob.dislikes; set.has(c)?set.delete(c):set.add(c); haptic(); render(); }
+function famDelta(d){ S.ob.family=Math.max(1,Math.min(8,S.ob.family+d)); haptic(); render(); }
+function obNext(){ if(S.obStep<4){S.obStep++;render();} else obFinish(); }
+function obPrev(){ if(S.obStep>0){S.obStep--;render();} }
+function obFinish(){ S.screen='home'; haptic('medium'); render(); }
+// recipe
+function portDelta(d){ S.portions=Math.max(1,Math.min(12,S.portions+d)); render(); }
+function toggleFav(id){ S.fav.has(id)?S.fav.delete(id):S.fav.add(id); haptic(); render(); toast(S.fav.has(id)?'Добавлено в избранное':'Убрано из избранного'); }
+function toggleLike(id){ S.likes.has(id)?S.likes.delete(id):S.likes.add(id); haptic(); render(); }
+function cookedNow(id){ if(!S.cooked.find(c=>c.id===id)) S.cooked.unshift({id,when:'Только что'}); haptic('medium'); render(); toast('Записано в книгу. Калории учтены 🔥'); }
+function addToMenu(id){ if(!S.menu) autoMenu(true); toast('Добавлено в меню недели'); haptic(); }
+function addToList(id){ const r=RBYID[id]; S.cart=S.cart||{items:[]}; r.ing.forEach(i=>mergeCartItem(i)); toast('Ингредиенты добавлены в список'); haptic(); }
+// menu
+function autoMenu(silent){
+  const days=['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'];
+  const pool=R.filter(allowed);
+  let used=new Set();
+  const pickUnique=(filterFn)=>{ let c=pool.filter(filterFn).filter(r=>!used.has(r.id)); if(!c.length) c=pool.filter(filterFn); const r=c[Math.floor(Math.random()*c.length)]||pool[0]; used.add(r.id); return r; };
+  S.menu=days.map(day=>{
+    const b=pickUnique(r=>r.cat==='Завтраки'||r.tags.includes('Завтрак'));
+    const l=pickUnique(r=>r.cat==='Супы'||r.cat==='Горячее'||r.cat==='Салаты');
+    const d=pickUnique(r=>r.cat==='Горячее'||r.cat==='Салаты');
+    const kcal=b.kcal+l.kcal+d.kcal;
+    return {day, kcal, meals:[{slot:'Завтрак',id:b.id},{slot:'Обед',id:l.id},{slot:'Ужин',id:d.id}]};
+  });
+  if(!silent){ S.screen='menu'; haptic('medium'); render(); toast('Меню собрано под вашу цель ✨'); }
+}
+function buildCartFromMenu(){
+  if(!S.menu) return;
+  S.cart={items:[]};
+  S.menu.forEach(d=>d.meals.forEach(m=>RBYID[m.id].ing.forEach(i=>mergeCartItem(i))));
+  S.screen='list'; haptic('medium'); render(); toast('Список собран из меню недели 🛒');
+}
+function mergeCartItem(i){
+  S.cart=S.cart||{items:[]};
+  const key=i.n.toLowerCase()+'|'+i.u;
+  const ex=S.cart.items.find(it=>it.key===key);
+  if(ex){ ex.q+=i.qty; ex.amount=`${Math.round(ex.q*10)/10} ${i.u}`; }
+  else S.cart.items.push({key, n:i.n, cat:i.cat, q:i.qty, amount:`${i.qty} ${i.u}`, done:false});
+}
+function toggleCart(key){ const it=S.cart.items.find(i=>i.key===key); if(it){ it.done=!it.done; haptic(); render(); } }
+// fridge
+function rmFridge(p){ S.fridge=S.fridge.filter(x=>x!==p); S.expiring=S.expiring.filter(x=>x!==p); haptic(); render(); }
+function addFridge(){ const v=prompt('Какой продукт добавить?'); if(v&&v.trim()){ S.fridge.push(v.trim()); render(); toast('Добавлено в холодильник'); } }
+// profile
+function inviteFamily(){ const link='t.me/Recipesfrom_motherbot?start=fam_3K9F2'; try{navigator.clipboard.writeText(link)}catch(e){} toast('Ссылка-приглашение скопирована'); }
+function subscribe(plan){ S.premium=true; haptic('medium'); toast('Демо: Premium ('+plan+') подключён ✓'); setTimeout(()=>{S.screen='home';render()},900); }
+// cook
+function cookStep(d){ S.cookStep=Math.max(0,S.cookStep+d); haptic(); render(); }
+function cookDone(id){ cookedNow(id); S.screen='recipe'; S.cookStep=0; render(); }
+
+// expose
+Object.assign(window,{go,goBack,openRecipe,obToggle,famDelta,obNext,obPrev,obFinish,portDelta,toggleFav,toggleLike,cookedNow,addToMenu,addToList,autoMenu,buildCartFromMenu,toggleCart,rmFridge,addFridge,inviteFamily,subscribe,cookStep,cookDone,rerenderCatalog,S});
+
+/* ============================ СТАРТ ============================ */
+function boot(){
+  const t=tg();
+  if(t){ try{ t.ready(); t.expand(); t.setHeaderColor && t.setHeaderColor('#FCF7EC'); t.setBackgroundColor && t.setBackgroundColor('#FCF7EC'); t.BackButton.onClick(()=>goBack()); }catch(e){} }
+  render();
+}
+boot();
+</script>
+</body>
+</html>
