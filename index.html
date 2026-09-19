@@ -34,7 +34,7 @@ body{font-family:'Manrope',sans-serif;background:linear-gradient(172deg,#FCF7EC 
 @keyframes ringgrow{from{stroke-dashoffset:var(--c)}to{stroke-dashoffset:var(--o)}}
 .anim-rise{animation:rise .5s cubic-bezier(.2,.7,.2,1) both}
 .d1{animation-delay:.05s}.d2{animation-delay:.1s}.d3{animation-delay:.15s}.d4{animation-delay:.2s}.d5{animation-delay:.25s}.d6{animation-delay:.3s}
-/* bottom nav */
+
 #nav{position:absolute;left:14px;right:14px;bottom:14px;height:66px;background:rgba(255,255,255,.92);backdrop-filter:blur(14px);border-radius:24px;box-shadow:0 18px 40px -18px rgba(120,60,40,.6);display:flex;align-items:center;justify-content:space-around;z-index:50}
 .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;font-weight:700;color:#bcae9e;cursor:pointer;transition:color .2s}
 .tab.on{color:var(--red)}
@@ -54,17 +54,15 @@ input[type=range]{accent-color:var(--red)}
 </div>
 
 <script>
-/* ============================ ДАННЫЕ (мок для демо) ============================ */
-const IMG = {}; // unsplash optional; fallback to emoji tile
-function tile(emoji, url){ // returns html for a photo tile
+const IMG = {};
+function tile(emoji, url){
   const u = url ? `<img src="${url}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">` : '';
   return `<div class="imgwrap" style="width:100%;height:100%">${u}<div class="imgemoji" style="${url?'display:none':''}">${emoji}</div></div>`;
 }
-// категории для группировки списка покупок
+
 const CAT = {ov:'Овощи и зелень', mp:'Мясо и рыба', ml:'Молочное', bk:'Бакалея', dr:'Другое'};
 const CATICON = {[CAT.ov]:'🥦',[CAT.mp]:'🍗',[CAT.ml]:'🧀',[CAT.bk]:'🌾',[CAT.dr]:'🧂'};
 
-// рецепты. ing: {n, qty(на 2 порции), u, cat}. steps. КБЖУ на порцию.
 const R = [
  {id:1, name:'Борщ с говядиной', emoji:'🍲', cat:'Супы', time:90, kcal:320, p:18, f:14, c:28, video:true, source:'channel', excl:false, likes:412, tags:['Сытно','Обед'],
   ing:[{n:'Говядина',qty:400,u:'г',cat:CAT.mp},{n:'Свёкла',qty:2,u:'шт',cat:CAT.ov},{n:'Капуста',qty:300,u:'г',cat:CAT.ov},{n:'Картофель',qty:3,u:'шт',cat:CAT.ov},{n:'Морковь',qty:1,u:'шт',cat:CAT.ov},{n:'Лук',qty:1,u:'шт',cat:CAT.ov},{n:'Томатная паста',qty:2,u:'ст.л',cat:CAT.bk}],
@@ -105,7 +103,6 @@ const R = [
 ];
 const RBYID = Object.fromEntries(R.map(r=>[r.id,r]));
 
-/* ============================ СОСТОЯНИЕ ============================ */
 let S = {
   screen:'onboarding', obStep:0,
   ob:{allergies:new Set(), dislikes:new Set(), family:2, goal:1800},
@@ -123,7 +120,6 @@ const ALLERGY = ['Орехи','Молочное','Глютен','Морепро�
 const DISLIKE = ['Грибы','Лук','Рыба','Острое','Печень','Баклажаны'];
 const FILTERS = ['Все','Быстро','ПП','Супы','Горячее','Завтраки','Выпечка','Салаты'];
 
-/* ============================ УТИЛИТЫ ============================ */
 const screenEl = ()=>document.getElementById('screen');
 function tg(){ try{return window.Telegram&&Telegram.WebApp}catch(e){return null} }
 function haptic(t){ try{tg().HapticFeedback.impactOccurred(t||'light')}catch(e){} }
@@ -134,19 +130,18 @@ function toast(msg){
 }
 function kcalEaten(){ return S.cooked.reduce((a,c)=>a+(RBYID[c.id]?RBYID[c.id].kcal:0),0); }
 function scaledAmount(i){ const q=i.qty*S.portions/2; const r=Math.round(q*10)/10; return `${r} ${i.u}`; }
-function allowed(r){ // not blocked by allergy/dislike (very rough demo match)
+function allowed(r){
   const block=[...S.ob.dislikes];
   return !r.ing.some(i=> block.some(b=> i.n.toLowerCase().includes(b.toLowerCase()) ));
 }
 
-/* ============================ РЕНДЕР ============================ */
 function render(){
   const s=S.screen;
   let html='';
   if(s==='onboarding') html=vOnboarding();
   else { const pad=['recipe','cook','paywall'].includes(s)?'0':'96px'; html=`<div class="scrollarea" id="scroll" style="padding-bottom:${pad}">${vScreen()}</div>${vNav()}`; }
   screenEl().innerHTML=html;
-  // re-trigger ring animation etc handled inline
+
   try{ tg().BackButton[ (s==='recipe'||s==='cook'||s==='paywall') ? 'show':'hide' ](); }catch(e){}
 }
 function vScreen(){
@@ -165,7 +160,6 @@ function vScreen(){
   }
 }
 
-/* ---------- ONBOARDING ---------- */
 function vOnboarding(){
   const dots=[0,1,2,3,4].map(i=>`<div style="flex:1;height:5px;border-radius:3px;background:${i<=S.obStep?'#C8392B':'#e6d8c0'};transition:background .3s"></div>`).join('');
   let body='';
@@ -218,11 +212,10 @@ function vOnboarding(){
     </div></div>`;
 }
 
-/* ---------- HOME ---------- */
 function vHome(){
   const eaten=kcalEaten(); const goal=S.ob.goal; const left=Math.max(0,goal-eaten);
   const pct=Math.min(1,eaten/goal); const C=2*Math.PI*24; const off=C*(1-pct);
-  const day=R[1]; // рецепт дня
+  const day=R[1];
   const fridgeR=R.filter(r=>['Курица','Картофель','Творог','Морковь'].some(p=>r.ing.some(i=>i.n.includes(p)))).slice(0,5);
   return `<div style="padding:8px 22px 0">
     <div class="anim-rise" style="font-size:15px;color:var(--muted);font-weight:600">Доброе утро 👋</div>
@@ -272,7 +265,6 @@ function vHome(){
   </div>`;
 }
 
-/* ---------- CATALOG ---------- */
 function vCatalog(){
   let list=R.filter(allowed);
   if(S.filter!=='Все'){ list=list.filter(r=> r.cat===S.filter || r.tags.includes(S.filter) || (S.filter==='Быстро'&&r.time<=30)); }
@@ -300,14 +292,13 @@ function catItems(list){
       <div style="display:flex;gap:7px;margin-top:10px;flex-wrap:wrap"><span class="chip" style="background:#F4ECDB;color:#9a7b3e;font-size:11px">${r.time} мин</span><span class="chip" style="background:#EDF1E7;color:#5E7A52;font-size:11px">${r.kcal} ккал</span></div>
     </div></div>`).join('');
 }
-function rerenderCatalog(){ // keep input focus
+function rerenderCatalog(){
   let list=R.filter(allowed);
   if(S.filter!=='Все') list=list.filter(r=> r.cat===S.filter || r.tags.includes(S.filter) || (S.filter==='Быстро'&&r.time<=30));
   if(S.search) list=list.filter(r=> r.name.toLowerCase().includes(S.search.toLowerCase()) || r.ing.some(i=>i.n.toLowerCase().includes(S.search.toLowerCase())));
   const el=document.getElementById('catlist'); if(el) el.innerHTML=catItems(list);
 }
 
-/* ---------- RECIPE ---------- */
 function vRecipe(){
   const r=RBYID[S.curRecipe];
   const fav=S.fav.has(r.id); const liked=S.likes.has(r.id);
@@ -356,7 +347,6 @@ function vRecipe(){
     </div></div>`;
 }
 
-/* ---------- WEEK MENU ---------- */
 function vMenu(){
   const m=S.menu;
   return `<div style="padding:8px 22px 0">
@@ -377,7 +367,6 @@ function vMenu(){
   </div>`;
 }
 
-/* ---------- SHOPPING LIST ---------- */
 function vList(){
   const c=S.cart;
   if(!c) return `<div style="padding:8px 22px 0"><div class="anim-rise h1" style="font-size:27px">Список покупок</div><div style="text-align:center;padding:46px 20px;color:var(--faint)"><div style="font-size:44px">🛒</div><div style="font-weight:700;margin-top:12px;color:var(--muted);line-height:1.5">Список пуст.<br>Соберите меню недели или добавьте<br>рецепты, и список появится сам.</div></div><div class="pressable btnRed" onclick="go('menu')" style="margin-top:18px;border-radius:16px;padding:16px;text-align:center">К меню недели</div></div>`;
@@ -398,7 +387,6 @@ function vList(){
     </div><div style="height:10px"></div></div>`;
 }
 
-/* ---------- FRIDGE ---------- */
 function vFridge(){
   const matched=R.filter(r=>{ const have=r.ing.filter(i=>S.fridge.some(f=>i.n.includes(f)||f.includes(i.n.split(' ')[0]))).length; return have>=Math.ceil(r.ing.length*0.5); }).sort((a,b)=>b.likes-a.likes).slice(0,5);
   return `<div style="padding:8px 22px 0">
@@ -419,7 +407,6 @@ function vFridge(){
   </div>`;
 }
 
-/* ---------- MY BOOK ---------- */
 function vBook(){
   return `<div style="padding:8px 22px 0">
     <div class="anim-rise h1" style="font-size:27px">Моя книга</div>
@@ -436,7 +423,6 @@ function vBook(){
   </div>`;
 }
 
-/* ---------- PROFILE ---------- */
 function vProfile(){
   return `<div style="padding:8px 22px 0">
     <div class="anim-rise" style="display:flex;align-items:center;gap:14px;margin-top:6px">
@@ -458,7 +444,6 @@ function vProfile(){
   </div>`;
 }
 
-/* ---------- PAYWALL ---------- */
 function vPaywall(){
   const plans=[['Месяц','149 ₽','в месяц',false],['Год','990 ₽','82 ₽/мес · выгода 45%',true],['Семья','1490 ₽','год · до 4 человек',false]];
   return `<div style="min-height:100%;background:linear-gradient(180deg,#2a1c14,#3a2a1e);position:relative;overflow:hidden">
@@ -478,7 +463,6 @@ function vPaywall(){
     </div></div>`;
 }
 
-/* ---------- COOK MODE ---------- */
 function vCook(){
   const r=RBYID[S.curRecipe]; const steps=r.steps.length?r.steps:['Готовьте по видео из карточки.']; const st=Math.min(S.cookStep,steps.length-1);
   return `<div style="min-height:100%;background:linear-gradient(180deg,#FCF7EC,#F1E6D0);position:relative">
@@ -497,34 +481,32 @@ function vCook(){
     </div></div>`;
 }
 
-/* ---------- BOTTOM NAV ---------- */
 function vNav(){
   if(['recipe','cook','paywall'].includes(S.screen)) return '';
   const items=[['home','Главная','M3 11l9-8 9 8M5 9v11h14V9'],['catalog','Каталог','M4 6h16M4 12h16M4 18h16'],['menu','Меню','M3 4h18v18H3zM3 9h18M8 2v4M16 2v4'],['profile','Профиль','M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0']];
   return `<div id="nav">${items.map(it=>`<div class="tab ${S.screen===it[0]?'on':''}" onclick="go('${it[0]}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${it[2]}"/></svg>${it[1]}</div>`).join('')}</div>`;
 }
 
-/* ============================ ДЕЙСТВИЯ ============================ */
 function scrollTop(){ const e=document.getElementById('scroll'); if(e) e.scrollTop=0; }
-function go(s){ S.stack=[]; S.screen=s; haptic(); render(); scrollTop(); }      // корневые вкладки
-function nav(s){ S.stack=S.stack||[]; S.stack.push(S.screen); S.screen=s; haptic(); render(); scrollTop(); } // вложенный экран
+function go(s){ S.stack=[]; S.screen=s; haptic(); render(); scrollTop(); }
+function nav(s){ S.stack=S.stack||[]; S.stack.push(S.screen); S.screen=s; haptic(); render(); scrollTop(); }
 function goBack(){ S.screen=(S.stack&&S.stack.pop())||'home'; render(); scrollTop(); }
 function startCook(){ S.cookStep=0; nav('cook'); }
 function openRecipe(id){ S.curRecipe=id; S.portions=S.ob.family||2; S.cookStep=0; nav('recipe'); }
-// onboarding
+
 function obToggle(which,c){ const set=which===1?S.ob.allergies:S.ob.dislikes; set.has(c)?set.delete(c):set.add(c); haptic(); render(); }
 function famDelta(d){ S.ob.family=Math.max(1,Math.min(8,S.ob.family+d)); haptic(); render(); }
 function obNext(){ if(S.obStep<4){S.obStep++;render();} else obFinish(); }
 function obPrev(){ if(S.obStep>0){S.obStep--;render();} }
 function obFinish(){ S.screen='home'; haptic('medium'); render(); }
-// recipe
+
 function portDelta(d){ S.portions=Math.max(1,Math.min(12,S.portions+d)); render(); }
 function toggleFav(id){ S.fav.has(id)?S.fav.delete(id):S.fav.add(id); haptic(); render(); toast(S.fav.has(id)?'Добавлено в избранное':'Убрано из избранного'); }
 function toggleLike(id){ S.likes.has(id)?S.likes.delete(id):S.likes.add(id); haptic(); render(); }
 function cookedNow(id){ if(!S.cooked.find(c=>c.id===id)) S.cooked.unshift({id,when:'Только что'}); haptic('medium'); render(); toast('Записано в книгу. Калории учтены 🔥'); }
 function addToMenu(id){ if(!S.menu) autoMenu(true); toast('Добавлено в меню недели'); haptic(); }
 function addToList(id){ const r=RBYID[id]; S.cart=S.cart||{items:[]}; r.ing.forEach(i=>mergeCartItem(i)); toast('Ингредиенты добавлены в список'); haptic(); }
-// menu
+
 function autoMenu(silent){
   const days=['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'];
   const pool=R.filter(allowed);
@@ -545,7 +527,7 @@ function buildCartFromMenu(){
   S.menu.forEach(d=>d.meals.forEach(m=>RBYID[m.id].ing.forEach(i=>mergeCartItem(i))));
   S.screen='list'; haptic('medium'); render(); toast('Список собран из меню недели 🛒');
 }
-function normIng(i){ // нормализуем единицы для списка покупок, чтобы продукт был одной строкой
+function normIng(i){
   let n=i.n, qty=i.qty, u=i.u;
   const liquid=/масло|молоко|сливк|вода|кефир|сок/i.test(n);
   if(u==='ст.л'){ qty*=15; u=liquid?'мл':'г'; }
@@ -563,20 +545,18 @@ function mergeCartItem(raw){
   else S.cart.items.push({key, n:i.n, cat:i.cat, q:i.qty, amount:fmtAmt(i.qty,i.u), done:false});
 }
 function toggleCart(key){ const it=S.cart.items.find(i=>i.key===key); if(it){ it.done=!it.done; haptic(); render(); } }
-// fridge
+
 function rmFridge(p){ S.fridge=S.fridge.filter(x=>x!==p); S.expiring=S.expiring.filter(x=>x!==p); haptic(); render(); }
 function addFridge(){ const v=prompt('Какой продукт добавить?'); if(v&&v.trim()){ S.fridge.push(v.trim()); render(); toast('Добавлено в холодильник'); } }
-// profile
+
 function inviteFamily(){ const link='t.me/Recipesfrom_motherbot?start=fam_3K9F2'; try{navigator.clipboard.writeText(link)}catch(e){} toast('Ссылка-приглашение скопирована'); }
 function subscribe(plan){ S.premium=true; haptic('medium'); toast('Демо: Premium ('+plan+') подключён ✓'); setTimeout(()=>{S.screen='home';render()},900); }
-// cook
+
 function cookStep(d){ S.cookStep=Math.max(0,S.cookStep+d); haptic(); render(); }
 function cookDone(id){ if(!S.cooked.find(c=>c.id===id)) S.cooked.unshift({id,when:'Только что'}); S.cookStep=0; goBack(); toast('Готово! Записано в книгу 🔥'); }
 
-// expose
 Object.assign(window,{go,nav,goBack,startCook,scrollTop,openRecipe,obToggle,famDelta,obNext,obPrev,obFinish,portDelta,toggleFav,toggleLike,cookedNow,addToMenu,addToList,autoMenu,buildCartFromMenu,toggleCart,rmFridge,addFridge,inviteFamily,subscribe,cookStep,cookDone,rerenderCatalog,S});
 
-/* ============================ СТАРТ ============================ */
 function boot(){
   const t=tg();
   if(t){ try{ t.ready(); t.expand(); t.setHeaderColor && t.setHeaderColor('#FCF7EC'); t.setBackgroundColor && t.setBackgroundColor('#FCF7EC'); t.BackButton.onClick(()=>goBack()); }catch(e){} }
